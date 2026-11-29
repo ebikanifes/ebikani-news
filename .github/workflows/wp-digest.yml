@@ -1,7 +1,6 @@
 name: 公式サイトに1日のまとめを投稿
 on:
-  schedule:
-    - cron: "41 13 * * *"   # 毎日 22:41 JST（予備。通常はサイト用の定期実行が site_posts.json を更新した直後に workflow_dispatch で呼ぶ）
+  # 2026-11-29 平島さんの指摘を受けて、まとめ記事の自動投稿を停止（予備の毎日実行も止めた）
   workflow_dispatch:
     inputs:
       date:
