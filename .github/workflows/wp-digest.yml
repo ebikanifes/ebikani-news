@@ -1,6 +1,9 @@
 name: 公式サイトに1日のまとめを投稿
 on:
-  # 2026-11-29 平島さんの指摘を受けて、まとめ記事の自動投稿を停止（予備の毎日実行も止めた）
+  # 2026-11-29 毎日のまとめは停止。週1回（金曜）の週刊まとめに切り替え。site_posts.json が更新されたら投稿する
+  push:
+    branches: [main]
+    paths: ["site_posts.json"]
   workflow_dispatch:
     inputs:
       date:
