@@ -48,14 +48,20 @@ def req(method, path, data=None, headers=None, raw=None):
         raise
 
 
-def title_for(d):
+def title_for(d, entries=None):
+    for x in entries or []:
+        if x.get("digest_title"):
+            return x["digest_title"]
     return f"エビカニニュース｜{d.month}月{d.day}日（{WEEK[d.weekday()]}）のまとめ"
 
 
 def build_content(entries, media_urls, first=False):
     e = html.escape
     ig = f'<a href="{IG_URL}">@ebikani_fes</a>'
-    if first:
+    intro = next((x.get("digest_intro") for x in entries if x.get("digest_intro")), None)
+    if intro:
+        parts = [f"<p>{e(t)}</p>" for t in intro.split("\n") if t.strip()]
+    elif first:
         parts = [
             "<p>エビカニフェス公式サイトでは、本日から「エビカニニュース」をお届けします。</p>",
             "<p>全国の旬のエビ・カニのニュースをはじめ、エビ・カニが返礼品にあるふるさと納税の自治体、"
@@ -77,6 +83,8 @@ def build_content(entries, media_urls, first=False):
             parts.append(f'<figure><img src="{e(media_urls[i])}" alt="{e(x["title"])}" /></figure>')
         if x.get("summary"):
             parts.append(f"<p>{e(x['summary'])}</p>")
+        if x.get("comment"):
+            parts.append(f"<p><strong>エビカニフェスのひとこと：</strong>{e(x['comment'])}</p>")
         src = x.get("source_url", "")
         name = x.get("source_name") or urllib.parse.urlparse(src).netloc
         if src:
@@ -86,21 +94,20 @@ def build_content(entries, media_urls, first=False):
             notes.append(n)
     for n in notes:
         parts.append(f"<p><small>{e(n)}</small></p>")
-    parts.append(f'<p>毎日のエビ・カニ情報はInstagram <a href="{IG_URL}">@ebikani_fes</a> でも発信中です。</p>')
+    parts.append(f'<p>エビ・カニの話題はInstagram <a href="{IG_URL}">@ebikani_fes</a> でも発信中です。</p>')
     return "\n".join(parts)
 
 
 def find_digests(title):
     """同じタイトルの記事のID（なければNone）と、ほかに公開済みのエビカニニュースがあるかを返す。"""
-    q = urllib.parse.urlencode({"search": "エビカニニュース", "status": "publish,draft,pending,future",
+    q = urllib.parse.urlencode({"search": title[:30], "status": "publish,draft,pending,future",
                                 "context": "edit", "per_page": 50, "_fields": "id,title,status"})
     same, others = None, False
     for p in req("GET", "/news?" + q):
         t = p["title"].get("raw", "")
         if t == title:
             same = p["id"]
-        elif t.startswith("エビカニニュース") and p.get("status") == "publish":
-            others = True
+    others = True  # 初回あいさつ文は使わない（週刊まとめは digest_intro を使う）
     return same, others
 
 
@@ -145,7 +152,7 @@ def main():
     if not entries:
         print(f"{d}: site_posts.json にこの日の話題がありません。まとめ記事は作りません。")
         return
-    title = title_for(d)
+    title = title_for(d, entries)
     if a.dry_run:
         urls = ["https://raw.githubusercontent.com/ebikanifes/ebikani-news/main/" + x["image"] if x.get("image") else None for x in entries]
         print(title)
