@@ -1,0 +1,29 @@
+name: 公式サイトにオリジナル記事を投稿
+on:
+  # articles/<名前>/article.md か meta.json を更新して push すると、その記事を投稿（同じタイトルがあれば上書き）
+  push:
+    branches: [main]
+    paths: ["articles/**/article.md", "articles/**/meta.json"]
+  workflow_dispatch:
+    inputs:
+      dir:
+        description: "記事フォルダ（例：articles/2026-11-soumatome）"
+        required: true
+jobs:
+  article:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: 記事を投稿
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+        run: |
+          if [ -n "${{ inputs.dir }}" ]; then
+            DIRS="${{ inputs.dir }}"
+          else
+            DIRS=$(git diff --name-only HEAD~1 HEAD -- articles | grep -E '/(article\.md|meta\.json)$' | xargs -r -n1 dirname | sort -u)
+          fi
+          for d in $DIRS; do python3 -I tools/wp_article.py "$d"; done
