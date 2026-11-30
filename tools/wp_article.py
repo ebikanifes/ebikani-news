@@ -10,6 +10,31 @@ meta.json  : {"status": "publish" | "draft", "featured": "images/x.jpg"}
 import argparse, html, json, os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wp_digest as wp
+import uuid
+
+RAW = "https://raw.githubusercontent.com/ebikanifes/ebikani-news/main/"
+
+
+def upload(path, alt):
+    """メディアにアップロード（ブラウザと同じ multipart 形式）。サーバーに断られたら GitHub 上の画像URLを使う。"""
+    name = os.path.basename(path)
+    try:
+        found = wp.find_media(name)
+        if found:
+            return found
+        b = uuid.uuid4().hex
+        data = open(path, "rb").read()
+        body = (f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n"
+                f"Content-Type: image/jpeg\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
+        m = wp.req("POST", "/media", raw=body, headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+        try:
+            wp.req("POST", f"/media/{m['id']}", data={"alt_text": alt})
+        except Exception:
+            pass
+        return m["id"], m["source_url"]
+    except Exception as err:
+        print(f"写真のアップロードができなかったため、GitHub上の画像を表示します：{name}（{err}）", file=sys.stderr)
+        return None, RAW + os.path.relpath(path, wp.ROOT)
 
 IMG = re.compile(r"^!\[(.*?)\]\((.+?)\)$")
 LINK = re.compile(r"\[([^\]]+)\]\((https?://[^)]+)\)")
@@ -70,7 +95,7 @@ def main():
             return "https://raw.githubusercontent.com/ebikanifes/ebikani-news/main/" + os.path.relpath(os.path.join(d, src), wp.ROOT)
         if src not in media:
             alt = next((m.group(1) for m in map(IMG.match, (l.strip() for l in body)) if m and m.group(2) == src), title)
-            media[src] = wp.upload(os.path.join(d, src), alt)
+            media[src] = upload(os.path.join(d, src), alt)
         return media[src][1]
 
     content = render(body, img_url)
@@ -79,7 +104,8 @@ def main():
     post = {"title": title, "content": content, "status": meta.get("status", "draft")}
     if meta.get("featured"):
         img_url(meta["featured"])
-        post["featured_media"] = media[meta["featured"]][0]
+        if media[meta["featured"]][0]:
+            post["featured_media"] = media[meta["featured"]][0]
     same, _ = wp.find_digests(title)
     if same:
         r = wp.req("POST", f"/news/{same}", data=post)
